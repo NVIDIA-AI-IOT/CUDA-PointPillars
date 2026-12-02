@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>激光雷达配置 · 选帧 · 标定 · 下发</title>
+  <meta name="theme-color" content="#121820" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("lidar-theme");
+        if (t === "day" || t === "night") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app" id="app" data-page="config">
+    <header class="topbar">
+      <div class="brand">激光雷达<em>配置</em><span class="mono-tag">INNO</span></div>
+      <div class="topbar__end">
+        <nav class="tabs" aria-label="页面">
+          <button class="tab" type="button" data-page="frames" aria-selected="false">选帧播放</button>
+          <button class="tab" type="button" data-page="config" aria-selected="true">调整配置</button>
+          <button class="tab" type="button" data-page="hsai" aria-selected="false" title="即将支持">禾赛</button>
+        </nav>
+        <button class="theme-toggle" type="button" id="btnTheme" aria-label="切换白天或黑夜" title="切换白天 / 黑夜">
+          <span class="theme-toggle__icon" aria-hidden="true"></span>
+          <span class="theme-toggle__label" id="themeLabel">黑夜</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="seed-notice" id="seedNotice" hidden></div>
+
+    <aside class="meter" aria-label="会话状态">
+      <p class="meter__label meter__label--left" id="meterLeft">数据源 · 空闲</p>
+      <div class="meter__bars" id="meterBars" aria-hidden="true"></div>
+      <p class="meter__label meter__label--right" id="meterRight">播放 · 1 FPS</p>
+    </aside>
+
+    <div class="sourcebar" id="sourcebar">
+      <div class="field">
+        <label for="sourceMode">数据源</label>
+        <select id="sourceMode">
+          <option value="live" selected>在线雷达</option>
+          <option value="file">本地 .inno_pc 文件</option>
+        </select>
+      </div>
+      <div class="field grow" id="pathField" hidden>
+        <label for="sourcePath">文件路径</label>
+        <input id="sourcePath" type="text" spellcheck="false" />
+      </div>
+      <div class="field" id="ipField">
+        <label for="sourceIp">雷达 IP</label>
+        <input id="sourceIp" type="text" value="10.168.1.62" spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="frameCount">抽帧数</label>
+        <input id="frameCount" type="number" min="1" max="200" value="10" />
+      </div>
+      <button class="btn" type="button" id="btnApplySource">应用源</button>
+      <button class="btn btn-primary" type="button" id="btnCapture">开始抽帧</button>
+    </div>
+
+    <main class="workspace" id="workspace">
+      <section class="stage">
+        <div class="transport" id="transport">
+          <button class="btn" type="button" id="btnPlay">播放</button>
+          <button class="btn" type="button" id="btnPause">暂停</button>
+          <button class="btn" type="button" id="btnStop">停止</button>
+          <button class="btn btn-primary" type="button" id="btnSelectStandard">设为标准帧</button>
+          <label class="hint"><input type="checkbox" id="loopPlay" /> 循环播放</label>
+          <div class="meta" id="playMeta">帧 — / — · 1 FPS</div>
+        </div>
+        <div class="config-banner" id="configBanner">
+          <span id="configBannerText">尚未选定标准帧</span>
+          <div class="config-banner__actions">
+            <button class="btn" type="button" id="btnSaveView" title="记住当前旋转与缩放">保存视角</button>
+            <button class="btn" type="button" id="btnResetView" title="清除已存视角并自动框选">重置视角</button>
+            <button class="btn" type="button" id="btnBackFrames">返回选帧</button>
+          </div>
+        </div>
+        <div id="viewer" aria-label="点云视口"></div>
+        <div class="frame-strip" id="frameStrip" aria-label="帧列表"></div>
+      </section>
+
+      <aside class="dock dock-frames" id="dockFrames">
+        <section>
+          <p class="eyebrow">00 · 标准帧</p>
+          <h2>选出一帧来<em>标定</em></h2>
+          <p class="status" id="standardStatus">尚未选定</p>
+          <p class="hint">以 1 FPS 播放，选定后再进入「调整配置」。</p>
+          <div class="stats-row" id="frameStats">
+            <div>
+              <div class="num" id="statFrames">—</div>
+              <div class="lab">帧数</div>
+            </div>
+            <div>
+              <div class="num" id="statPoints">—</div>
+              <div class="lab">点数</div>
+            </div>
+            <div>
+              <div class="num" id="statStd">—</div>
+              <div class="lab">标准帧</div>
+            </div>
+          </div>
+          <div class="actions" style="margin-top: var(--space-md)">
+            <button class="btn btn-primary" type="button" id="btnGotoConfig">前往调整配置</button>
+          </div>
+        </section>
+        <section>
+          <p class="eyebrow">01 · 说明</p>
+          <h2>抽帧 · 播放 · <em>锁定</em></h2>
+          <p class="hint">ROI、外参与下发在「调整配置」页完成。本页只负责选定参考点云。</p>
+        </section>
+        <p class="status" id="statusFrames"></p>
+      </aside>
+
+      <aside class="dock dock-config" id="dockConfig">
+        <section>
+          <p class="eyebrow">02 · 下发</p>
+          <h2>写入<em>配置</em></h2>
+          <div class="actions">
+            <button class="btn" type="button" id="btnSaveDraft">保存草稿</button>
+            <button class="btn btn-danger" type="button" id="btnDeploy">下发覆盖</button>
+            <button class="btn" type="button" id="btnReload">载入本地配置</button>
+          </div>
+          <p class="status" id="status"></p>
+          <p class="hint">默认打开现网本地配置；「保存草稿」写入网页草稿；历史/草稿请在下方「恢复草稿」中选择。</p>
+        </section>
+
+        <section>
+          <p class="eyebrow">03 · 检测区</p>
+          <h2>检测 ROI</h2>
+          <div class="grid2">
+            <div class="field"><label>中心 X</label><input data-path="center_x" type="number" step="0.1" /></div>
+            <div class="field"><label>中心 Y</label><input data-path="center_y" type="number" step="0.1" /></div>
+            <div class="field"><label>中心 Z</label><input data-path="center_z" type="number" step="0.1" /></div>
+            <div class="field"><label>范围 X</label><input data-path="range_x" type="number" step="0.1" /></div>
+            <div class="field"><label>范围 Y</label><input data-path="range_y" type="number" step="0.1" /></div>
+            <div class="field"><label>范围 Z</label><input data-path="range_z" type="number" step="0.1" /></div>
+            <div class="field"><label>朝向 °</label><input data-path="ry" type="number" step="0.1" /></div>
+            <div class="field"><label>车道数</label><input data-path="lane_count" type="number" step="1" /></div>
+          </div>
+        </section>
+
+        <section>
+          <p class="eyebrow">04 · 外参</p>
+          <h2>雷达位姿</h2>
+          <div class="grid2">
+            <div class="field"><label>平移 X</label><input data-path="lidar.x" type="number" step="0.01" /></div>
+            <div class="field"><label>平移 Y</label><input data-path="lidar.y" type="number" step="0.01" /></div>
+            <div class="field"><label>平移 Z</label><input data-path="lidar.z" type="number" step="0.01" /></div>
+            <div class="field"><label>Roll °</label><input data-path="lidar.roll" type="number" step="0.1" /></div>
+            <div class="field"><label>Pitch °</label><input data-path="lidar.pitch" type="number" step="0.1" /></div>
+            <div class="field"><label>Yaw °</label><input data-path="lidar.yaw" type="number" step="0.1" /></div>
+          </div>
+          <div class="field" style="margin-top: var(--space-xs)">
+            <label>雷达地址</label>
+            <input data-path="lidar.ip_address" type="text" spellcheck="false" />
+          </div>
+        </section>
+
+        <details class="panel">
+          <summary>
+            <p class="eyebrow">05 · 线</p>
+            <span class="summary-title">测速线 · 车道线</span>
+          </summary>
+          <div class="panel-body">
+            <p class="hint">测速线 / 线1 / 线2 · 起点 → 终点</p>
+            <div class="grid2" id="lineFields"></div>
+          </div>
+        </details>
+
+        <details class="panel">
+          <summary>
+            <p class="eyebrow">06 · 地面</p>
+            <span class="summary-title">地平面</span>
+          </summary>
+          <div class="panel-body">
+            <div class="grid2">
+              <div class="field"><label>系数 a</label><input data-path="ground_plane.a" type="number" step="0.000001" /></div>
+              <div class="field"><label>系数 b</label><input data-path="ground_plane.b" type="number" step="0.000001" /></div>
+              <div class="field"><label>系数 c</label><input data-path="ground_plane.c" type="number" step="0.000001" /></div>
+              <div class="field"><label>系数 d</label><input data-path="ground_plane.d" type="number" step="0.000001" /></div>
+            </div>
+            <div class="field" style="margin-top: var(--space-xs)">
+              <label>地面距离阈值</label>
+              <input data-path="ground_distance_threshold" type="number" step="0.01" />
+            </div>
+            <div class="actions" style="margin-top: var(--space-sm)">
+              <button class="btn" type="button" id="btnGround">从标准帧估平面</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="panel">
+          <summary>
+            <p class="eyebrow">07 · 服务</p>
+            <span class="summary-title">检测 · 跟踪 · 推送</span>
+          </summary>
+          <div class="panel-body">
+            <div class="grid2">
+              <div class="field"><label>分数阈值</label><input data-path="detection.score_threshold" type="number" step="0.01" /></div>
+              <div class="field"><label>最小距离</label><input data-path="tracking.min_distance" type="number" step="0.1" /></div>
+              <div class="field"><label>推送 IP</label><input data-path="web_service.ip" type="text" /></div>
+              <div class="field"><label>推送端口</label><input data-path="web_service.port" type="number" step="1" /></div>
+              <div class="field"><label>超时秒数</label><input data-path="web_service.timeout_sec" type="number" step="1" /></div>
+              <div class="field"><label>绘制步长</label><input data-path="draw.point_cloud_draw_step" type="number" step="0.01" /></div>
+              <div class="field"><label>点云数据类型</label><input data-path="data_points_type" type="number" step="1" /></div>
+              <div class="field"><label>测速标定</label><input data-path="speed_calib" type="number" step="1" /></div>
+            </div>
+            <div class="field" style="margin-top: var(--space-xs)">
+              <label>点云落盘路径</label>
+              <input data-path="points_file_path" type="text" spellcheck="false" />
+            </div>
+            <div class="field" style="margin-top: var(--space-xs)">
+              <label>模型路径</label>
+              <input data-path="lidar_model" type="text" spellcheck="false" />
+            </div>
+          </div>
+        </details>
+
+        <details class="panel">
+          <summary>
+            <p class="eyebrow">08 · 聚类</p>
+            <span class="summary-title">DBSCAN 去噪</span>
+          </summary>
+          <div class="panel-body">
+            <div class="grid2">
+              <div class="field"><label>启用 DBSCAN</label><select data-path="dbscan.use_dbscan"><option value="true">是</option><option value="false">否</option></select></div>
+              <div class="field"><label>平面邻域</label><input data-path="dbscan.eps_xy" type="number" step="0.1" /></div>
+              <div class="field"><label>高度邻域</label><input data-path="dbscan.eps_z" type="number" step="0.01" /></div>
+              <div class="field"><label>最大簇占比</label><input data-path="dbscan.max_cluster_ratio" type="number" step="0.01" /></div>
+              <div class="field"><label>高度阈值</label><input data-path="dbscan.z_threshold" type="number" step="0.01" /></div>
+            </div>
+          </div>
+        </details>
+
+        <details class="panel">
+          <summary>
+            <p class="eyebrow">09 · 备份</p>
+            <span class="summary-title">恢复草稿</span>
+          </summary>
+          <div class="panel-body">
+            <p class="hint">从「当前草稿」或下发前备份载入到编辑区（并写回草稿文件）。</p>
+            <div class="actions">
+              <button class="btn" type="button" id="btnListBackups">刷新列表</button>
+            </div>
+            <select id="backupSelect" style="width:100%;margin-top:var(--space-xs)"></select>
+            <div class="actions" style="margin-top: var(--space-xs)">
+              <button class="btn" type="button" id="btnRestoreBackup">载入所选草稿</button>
+            </div>
+          </div>
+        </details>
+      </aside>
+    </main>
+
+    <div class="placeholder" id="hsaiPlaceholder">
+      <p class="eyebrow">10 · 禾赛</p>
+      <h2>禾赛尚未<em>开放</em></h2>
+      <p>config-hsai.json 的取数与下发将在后续版本提供，入口位置已预留。</p>
+    </div>
+
+    <footer class="footer">
+      <p class="footer__statement">用一帧点云完成<em>标定</em>，输入密码后再覆盖下发。</p>
+      <span class="footer__meta" id="footerMeta">就绪</span>
+    </footer>
+  </div>
+
+  <div class="modal" id="deployModal" role="dialog" aria-modal="true" aria-labelledby="deployTitle">
+    <div class="modal-card">
+      <p class="eyebrow">确认 · 覆盖</p>
+      <h3 id="deployTitle">确认<em>下发</em></h3>
+      <p>将先备份，再覆盖现网 config-inno.json。请输入下发密码。</p>
+      <div class="field">
+        <label for="deployPassword">密码</label>
+        <input id="deployPassword" type="password" autocomplete="current-password" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="btnCancelDeploy">取消</button>
+        <button class="btn btn-danger" type="button" id="btnConfirmDeploy">确认下发</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/three.min.js"></script>
+  <script src="/static/OrbitControls.js"></script>
+  <script src="/static/app.js?v=local-cfg-2"></script>
+</body>
+</html>

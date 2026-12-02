@@ -89,7 +89,8 @@ __global__ void postprocess_kernal(const float *cls_input,
     }
   }
 
-  if (max_score >= score_thresh)
+  // Only output car class (id == 0) during inference
+  if (max_score >= score_thresh && cls_id == 0)
   {
     int box_offset = loc_index * num_anchors * num_box_values + ith_anchor * num_box_values;
     int dir_cls_offset = loc_index * num_anchors * 2 + ith_anchor * 2;
@@ -386,7 +387,15 @@ cudaError_t nms_launch(unsigned int boxes_num,
                uint64_t* mask,
                cudaStream_t stream)
 {
+    if (boxes_num == 0) {
+        return cudaSuccess;
+    }
+
     int col_blocks = DIVUP(boxes_num, NMS_THREADS_PER_BLOCK);
+
+    if (col_blocks == 0) {
+        return cudaSuccess;
+    }
 
     dim3 blocks(col_blocks, col_blocks);
     dim3 threads(NMS_THREADS_PER_BLOCK);
@@ -407,7 +416,7 @@ public:
         if (anchor_bottom_heights_) checkRuntime(cudaFree(anchor_bottom_heights_));
         if (object_counter_) checkRuntime(cudaFree(object_counter_));
 
-        if (h_mask_) checkRuntime(cudaFreeHost(h_mask_));
+        if (h_mask_) checkRuntime(cudaFree(h_mask_));
     }
 
     virtual bool init(const PostProcessParameter& param) {
@@ -426,7 +435,7 @@ public:
         checkRuntime(cudaMemcpy(anchor_bottom_heights_, &param_.anchor_bottom_heights, param_.num_classes * sizeof(float), cudaMemcpyDefault));
 
         h_mask_size_ = det_num_ * DIVUP(det_num_, NMS_THREADS_PER_BLOCK) * sizeof(uint64_t);
-        checkRuntime(cudaMallocHost((void **)&h_mask_, h_mask_size_));
+        checkRuntime(cudaMallocManaged((void **)&h_mask_, h_mask_size_));
 
         int res_blocks = DIVUP(det_num_, NMS_THREADS_PER_BLOCK);
         remv_ = std::vector<uint64_t>(res_blocks, 0);

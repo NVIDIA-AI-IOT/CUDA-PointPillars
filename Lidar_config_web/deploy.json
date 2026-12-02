@@ -1,0 +1,45 @@
+{
+  "platform": "3403",
+  "platforms": {
+    "nvidia": {
+      "remote_dir": "/home/nvidia/zser/Lidar_config_web",
+      "config_dir": "/home/nvidia/zser/point_cloud_detect/config",
+      "source_inno": "/home/nvidia/zser/CUDA-PointPillars/config-inno.json",
+      "app_port": 8787,
+      "service_name": "lidar-config-web",
+      "sync_venv": true,
+      "ssh": {
+        "jump": {
+          "host": "192.168.1.10",
+          "port": 7722,
+          "user": "root"
+        },
+        "target": {
+          "host": "10.168.1.63",
+          "port": 22,
+          "user": "root"
+        }
+      }
+    },
+    "3403": {
+      "remote_dir": "/opt/Lidar_config_web",
+      "config_dir": "/opt/point_cloud_detect/config",
+      "source_inno": "",
+      "app_port": 8787,
+      "service_name": "lidar-config-web",
+      "sync_venv": false,
+      "ssh": {
+        "jump": {
+          "host": "192.168.12.100",
+          "port": 2222,
+          "user": "root"
+        },
+        "target": {
+          "host": "10.168.1.63",
+          "port": 2222,
+          "user": "root"
+        }
+      }
+    }
+  }
+}

@@ -25,7 +25,9 @@
 #define __CHECK_HPP__
 
 #include <assert.h>
+#ifndef USE_HISI_3403
 #include <cuda_runtime.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -84,6 +86,7 @@ namespace nv {
     }                                                                                    \
   } while (false)
 
+#ifndef USE_HISI_3403
 static inline bool check_runtime(cudaError_t e, const char *call, int line, const char *file) {
   if (e != cudaSuccess) {
     fprintf(stderr,
@@ -95,6 +98,7 @@ static inline bool check_runtime(cudaError_t e, const char *call, int line, cons
   }
   return true;
 }
+#endif
 
 };  // namespace nv
 

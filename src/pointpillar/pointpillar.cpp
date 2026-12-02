@@ -21,6 +21,8 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+#ifndef USE_HISI_3403
+
 #include "pointpillar.hpp"
 
 #include <numeric>
@@ -165,3 +167,5 @@ std::shared_ptr<Core> create_core(const CoreParameter& param) {
 
 };  // namespace lidar
 };  // namespace pointpillar
+
+#endif  // USE_HISI_3403

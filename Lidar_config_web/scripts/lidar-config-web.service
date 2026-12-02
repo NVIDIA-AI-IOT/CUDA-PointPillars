@@ -1,0 +1,15 @@
+[Unit]
+Description=Lidar Config Web (Inno)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/nvidia/zser/Lidar_config_web
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/nvidia/zser/Lidar_config_web/.venv/bin/uvicorn backend.app:app --host 0.0.0.0 --port 8787 --workers 1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
